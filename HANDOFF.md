@@ -2,7 +2,7 @@
 
 **Data:** 2026-12-11  
 **Workspace local:** `d:\Text din Video`  
-**Repository GitHub:** `https://github.com/mailuldelamunca/TextDinVideo` *(private)*  
+**Repository GitHub:** `https://github.com/mailuldelamunca/TextDinVideo-Kilo` *(private)* — variantă Kilo (build standalone `.exe` PyInstaller)  
 **Branch:** `main`  
 
 ---
@@ -50,8 +50,20 @@ Aplicația desktop **TextDinVideo** este implementată complet, testată end-to-
 
 ---
 
+## 4.5. Executabil standalone (varianta Kilo)
+
+Un executabil PyInstaller self-contat este construit cu:
+
+```powershell
+.\build_exe.ps1
+```
+
+Rezultat: `dist/TextDinVideo.exe` (~412 MB). Pornește fără Python sau ffmpeg instalate pe mașina gazdă (toate dependențele, inclusiv ffmpeg, sunt încorporate). Ideal pentru distribuție pe mașini fără mediu Python.
+
+---
+
 ## 5. Următorii pași posibili (opțional)
 
 - Adăugare suport pentru procesare în lot (batch pentru un folder întreg de videoclipuri).
-- Împachetare ca executabil standalone `.exe` cu PyInstaller dacă se dorește distribuția fără Python.
+- Împachetare ca executabil standalone `.exe` cu PyInstaller — **FINALIZAT** (`build_exe.ps1`, `TextDinVideo.spec`, `dist/TextDinVideo.exe` ~412 MB, pornire 100% offline fără Python/ffmpeg în PATH).
 - Player video integrat cu click pe rândul din tabel pentru salt direct la timestamp.
