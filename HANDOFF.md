@@ -67,3 +67,15 @@ Rezultat: `dist/TextDinVideo.exe` (~412 MB). Pornește fără Python sau ffmpeg 
 - Adăugare suport pentru procesare în lot (batch pentru un folder întreg de videoclipuri).
 - Împachetare ca executabil standalone `.exe` cu PyInstaller — **FINALIZAT** (`build_exe.ps1`, `TextDinVideo.spec`, `dist/TextDinVideo.exe` ~412 MB, pornire 100% offline fără Python/ffmpeg în PATH).
 - Player video integrat cu click pe rândul din tabel pentru salt direct la timestamp.
+
+---
+
+## 6. Actualizare 2026-12-12 — TextDinVideo Lite
+
+Varianta Kilo a devenit **varianta ușoară** (vezi README.md):
+- scos: CUDA / DLL-uri NVIDIA, PyTorch, EasyOCR și tot OCR-ul (RapidOCR, OpenCV), Ollama;
+- traducerea rulează direct cu CTranslate2 peste pachetele Argos (fără `argostranslate.translate` → stanza → PyTorch);
+- limbi: RO, EN, DE, IT, FR, ES, PT;
+- doar modelul Whisper `medium` (tiny / base / small scoase: transcriu slab româna), doar procesor (int8);
+- executabil: `dist\TextDinVideoLite.exe`, un singur fișier de ~143 MB, iconiță alb-negru;
+- autotest: `TextDinVideoLite.exe --selftest <video> <raport.txt>`.

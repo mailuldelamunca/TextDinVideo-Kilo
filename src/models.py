@@ -1,66 +1,48 @@
-"""Modele de date si constante pentru configurarea extragerii si traducerii."""
+"""Modele de date si constante (varianta usoara: vorbire -> text + traducere)."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 from typing import Literal
 
-ExtractionMode = Literal["audio", "ocr", "both"]
-OcrEngineType = Literal["easyocr", "rapidocr"]
-OcrRegionType = Literal["full", "bottom_third", "top_third"]
-TranslatorBackendType = Literal["argos", "ollama"]
-
+# Limbile suportate: Whisper transcrie oricare dintre ele, iar traducerea offline
+# are pachete Argos pentru toate (direct sau prin engleza).
 SOURCE_LANGUAGES: list[tuple[str, str]] = [
     ("auto", "Detectare automata"),
     ("ro", "Romana (ro)"),
     ("en", "Engleza (en)"),
-    ("fr", "Franceza (fr)"),
     ("de", "Germana (de)"),
-    ("es", "Spaniola (es)"),
     ("it", "Italiana (it)"),
+    ("fr", "Franceza (fr)"),
+    ("es", "Spaniola (es)"),
     ("pt", "Portugheza (pt)"),
-    ("hu", "Maghiara (hu)"),
-    ("uk", "Ucraineana (uk)"),
-    ("ru", "Rusa (ru)"),
-    ("tr", "Turca (tr)"),
-    ("nl", "Olandeza (nl)"),
-    ("pl", "Poloneza (pl)"),
 ]
 
 TARGET_LANGUAGES: list[tuple[str, str]] = [
     ("none", "Fara traducere (doar text original)"),
     ("ro", "Romana (ro)"),
     ("en", "Engleza (en)"),
-    ("fr", "Franceza (fr)"),
     ("de", "Germana (de)"),
-    ("es", "Spaniola (es)"),
     ("it", "Italiana (it)"),
+    ("fr", "Franceza (fr)"),
+    ("es", "Spaniola (es)"),
     ("pt", "Portugheza (pt)"),
-    ("hu", "Maghiara (hu)"),
-    ("uk", "Ucraineana (uk)"),
-    ("ru", "Rusa (ru)"),
-    ("tr", "Turca (tr)"),
-    ("nl", "Olandeza (nl)"),
-    ("pl", "Poloneza (pl)"),
 ]
 
+# Doar "medium": modelele mai mici (tiny / base / small) transcriu slab romana.
 WHISPER_MODELS: list[str] = [
-    "tiny",
-    "base",
-    "small",
     "medium",
-    "large-v3",
 ]
 
 
 @dataclass
 class Segment:
-    """Reprezinta un segment de text extras (din audio sau OCR) cu timestamp-uri."""
+    """Un segment de text transcris, cu timestamp-uri."""
 
     start: float
     end: float
     text: str
-    source: Literal["audio", "ocr"] = "audio"
+    source: Literal["audio"] = "audio"
     translated_text: str = ""
     language: str = ""
     confidence: float | None = None
@@ -70,26 +52,14 @@ class Segment:
 class ExtractionConfig:
     """Optiunile alese de utilizator inainte de procesare."""
 
-    mode: ExtractionMode = "both"
     source_lang: str = "auto"
 
-    # Audio (Whisper)
-    whisper_model: str = "small"
-    device: Literal["auto", "cuda", "cpu"] = "auto"
+    # Vorbire -> text (Whisper, pe procesor)
+    whisper_model: str = "medium"
 
-    # Vizual (OCR)
-    ocr_engine: OcrEngineType = "easyocr"
-    ocr_interval_sec: float = 1.0
-    ocr_region: OcrRegionType = "full"
-    ocr_similarity_threshold: float = 0.82
-    ocr_min_confidence: float = 0.35
-
-    # Traducere
+    # Traducere offline (pachete Argos Translate)
     translate_enabled: bool = False
     target_lang: str = "ro"
-    translator_backend: TranslatorBackendType = "argos"
-    ollama_model: str = "qwen2.5:7b"
-    ollama_url: str = "http://localhost:11434"
 
 
 @dataclass

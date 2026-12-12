@@ -31,8 +31,26 @@ models/
 *.vtt
 exports/
 
+# Arhive, loguri, secrete
+*.zip
+*.7z
+*.log
+build_output.txt
+smoke_out.txt
+.env
+.env.*
+
 # OS / IDE
 .DS_Store
 Thumbs.db
 .vscode/
 .idea/
+
+# Release
+release/
+*.spec.bak
+__pycache__/
+.claude/settings.local.json
+*.pem
+*.key
+cookies*.txt

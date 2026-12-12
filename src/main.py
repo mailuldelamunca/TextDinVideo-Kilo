@@ -42,19 +42,12 @@ def _run_smoke_test(out_file: str | None = None) -> int:
         record("START")
         import av  # noqa: F401
         record("OK:av")
-        import cv2  # noqa: F401
-        record("OK:cv2")
         import faster_whisper  # noqa: F401
         record("OK:faster_whisper")
-        import rapidocr_onnxruntime  # noqa: F401
-        from rapidocr_onnxruntime import RapidOCR
-
-        _ = RapidOCR()
-        record("OK:rapidocr")
-        import easyocr  # noqa: F401
-        record("OK:easyocr")
-        import argostranslate.translate  # noqa: F401
-        record("OK:argostranslate")
+        import argostranslate.package  # noqa: F401
+        import ctranslate2  # noqa: F401
+        import sentencepiece  # noqa: F401
+        record("OK:traducere")
 
         from PySide6.QtWidgets import QApplication
         from src.ui.main_window import MainWindow
@@ -74,8 +67,49 @@ def _run_smoke_test(out_file: str | None = None) -> int:
         return 1
 
 
+def _selftest(video: str, report_path: str, model: str = "medium") -> int:
+    """TextDinVideoLite.exe --selftest <video> <raport.txt> [model]: transcriere + traducere."""
+    import time
+
+    lines: list[str] = []
+
+    def log(msg: str) -> None:
+        lines.append(f"[{time.strftime('%H:%M:%S')}] {msg}")
+        Path(report_path).write_text("\n".join(lines), encoding="utf-8")
+
+    try:
+        from src.models import ExtractionConfig
+        from src.pipeline import run_extraction_pipeline
+        from src.translator import translate_segments
+
+        log(f"frozen={getattr(sys, 'frozen', False)}")
+        t0 = time.time()
+        cfg = ExtractionConfig(source_lang="auto", whisper_model=model,
+                               translate_enabled=True, target_lang="en")
+        res = run_extraction_pipeline(video, cfg, log_cb=log)
+        log(f"Transcriere + traducere EN: {len(res.segments)} segmente in {time.time() - t0:.0f}s")
+        for s in res.segments[:3]:
+            log(f"  {s.start:.1f}s: {s.text[:90]} => EN: {s.translated_text[:90]}")
+        src = res.detected_audio_language or "en"
+        for tgt in ("de", "it", "fr", "es", "pt"):
+            if tgt == src:
+                continue
+            first = res.segments[:3]
+            translate_segments(first, source_lang=src, target_lang=tgt, log_cb=log)
+            log(f"  {tgt.upper()}: {first[0].translated_text[:90]}")
+        log("REZULTAT OK")
+        return 0
+    except BaseException:
+        log("ESUAT:\n" + traceback.format_exc())
+        return 1
+
+
 def main() -> int:
     multiprocessing.freeze_support()
+
+    if len(sys.argv) >= 4 and sys.argv[1] == "--selftest":
+        _close_splash()
+        return _selftest(sys.argv[2], sys.argv[3], *(sys.argv[4:5]))
 
     smoke_out: str | None = None
     is_smoke = False
@@ -92,12 +126,26 @@ def main() -> int:
 
     try:
         from PySide6.QtWidgets import QApplication
-        from src.cuda_utils import configure_cuda_dll_paths
         from src.ui.main_window import MainWindow
 
-        configure_cuda_dll_paths()
+        if sys.platform == "win32":
+            try:
+                import ctypes
+
+                ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(
+                    "TextDinVideo.Lite"
+                )
+            except Exception:
+                pass
+
+        from PySide6.QtGui import QIcon
+
         app = QApplication(sys.argv)
-        app.setApplicationName("TextDinVideo")
+        app.setApplicationName("TextDinVideo Lite")
+        base = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent))
+        icon_file = base / "assets" / "app.ico"
+        if icon_file.is_file():
+            app.setWindowIcon(QIcon(str(icon_file)))
         window = MainWindow()
         window.show()
         _close_splash()

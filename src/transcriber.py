@@ -7,7 +7,6 @@ import tempfile
 from pathlib import Path
 from typing import Callable
 
-from .cuda_utils import configure_cuda_dll_paths, has_nvidia_cuda_runtime
 from .ffmpeg_utils import extract_audio_wav, get_video_info
 from .models import ExtractionConfig, Segment
 
@@ -15,19 +14,8 @@ ProgressCallback = Callable[[int, str], None]
 LogCallback = Callable[[str], None]
 CancelCheck = Callable[[], bool]
 
-
-def _resolve_device_and_compute(requested_device: str) -> tuple[str, str]:
-    configure_cuda_dll_paths()
-    if requested_device == "cpu":
-        return "cpu", "int8"
-    if requested_device == "cuda":
-        if has_nvidia_cuda_runtime():
-            return "cuda", "float16"
-        return "cpu", "int8"
-    # auto
-    if has_nvidia_cuda_runtime():
-        return "cuda", "float16"
-    return "cpu", "int8"
+# Varianta usoara: doar procesor, cuantizare int8 (rapida si cu memorie putina)
+_CPU_THREADS = max(1, (os.cpu_count() or 4))
 
 
 def transcribe_video_audio(
@@ -61,32 +49,20 @@ def transcribe_video_audio(
         if cancelled():
             return [], None
 
-        device, compute_type = _resolve_device_and_compute(config.device)
         log(
-            f"Incarcare model Whisper '{config.whisper_model}' pe dispozitiv: "
-            f"{device.upper()} ({compute_type})..."
+            f"Incarcare model Whisper '{config.whisper_model}' pe procesor "
+            f"(int8, {_CPU_THREADS} fire)..."
         )
         report(12, f"Incarcare model Whisper ({config.whisper_model})...")
 
         from faster_whisper import WhisperModel
 
-        try:
-            model = WhisperModel(
-                config.whisper_model,
-                device=device,
-                compute_type=compute_type,
-            )
-        except Exception as exc:
-            if device == "cuda":
-                log(f"Atentie: CUDA indisponibil ({exc}). Se comuta pe CPU (int8).")
-                device, compute_type = "cpu", "int8"
-                model = WhisperModel(
-                    config.whisper_model,
-                    device="cpu",
-                    compute_type="int8",
-                )
-            else:
-                raise
+        model = WhisperModel(
+            config.whisper_model,
+            device="cpu",
+            compute_type="int8",
+            cpu_threads=_CPU_THREADS,
+        )
 
         if cancelled():
             return [], None

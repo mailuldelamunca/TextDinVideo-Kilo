@@ -11,7 +11,6 @@ from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
     QComboBox,
-    QDoubleSpinBox,
     QFileDialog,
     QFormLayout,
     QGroupBox,
@@ -42,7 +41,7 @@ from ..models import (
     Segment,
 )
 from ..pipeline import run_extraction_pipeline
-from ..translator import list_ollama_models, translate_segments
+from ..translator import translate_segments
 
 VIDEO_EXTENSIONS = {".mp4", ".mkv", ".avi", ".mov", ".webm", ".m4v", ".flv", ".wmv", ".ts"}
 
@@ -224,7 +223,7 @@ class MainWindow(QMainWindow):
 
     def __init__(self) -> None:
         super().__init__()
-        self.setWindowTitle("TextDinVideo — Extragere Subtitrari & OCR + Traducere Locala")
+        self.setWindowTitle("TextDinVideo Lite — Vorbire in Text + Traducere Offline")
         self.resize(1240, 800)
         self.setAcceptDrops(True)
 
@@ -236,7 +235,6 @@ class MainWindow(QMainWindow):
         self._build_ui()
         self.setStyleSheet(DARK_STYLESHEET)
         self._sync_option_visibility()
-        self._refresh_ollama_models()
 
     def _build_ui(self) -> None:
         central = QWidget()
@@ -265,68 +263,27 @@ class MainWindow(QMainWindow):
         left_layout = QVBoxLayout(left_widget)
         left_layout.setContentsMargins(0, 0, 6, 0)
 
-        mode_group = QGroupBox("2. Optiuni de extragere (configurabile la inceput)")
-        mode_form = QFormLayout(mode_group)
-
-        self.mode_combo = QComboBox()
-        self.mode_combo.addItem("Ambele (Audio + Text pe ecran OCR)", "both")
-        self.mode_combo.addItem("Doar Audio (Vorbire -> Subtitrare)", "audio")
-        self.mode_combo.addItem("Doar Text Vizual (OCR din imagine)", "ocr")
-        self.mode_combo.currentIndexChanged.connect(self._sync_option_visibility)
+        # Grup Vorbire -> Text
+        self.audio_group = QGroupBox("2. Vorbire -> Text (Whisper local, pe procesor)")
+        audio_form = QFormLayout(self.audio_group)
 
         self.source_lang_combo = QComboBox()
         for code, label in SOURCE_LANGUAGES:
             self.source_lang_combo.addItem(label, code)
-
-        mode_form.addRow("Mod extragere:", self.mode_combo)
-        mode_form.addRow("Limba video:", self.source_lang_combo)
-        left_layout.addWidget(mode_group)
-
-        # Grup Audio
-        self.audio_group = QGroupBox("Optiuni Audio (Whisper Local)")
-        audio_form = QFormLayout(self.audio_group)
+        audio_form.addRow("Limba vorbita:", self.source_lang_combo)
 
         self.whisper_model_combo = QComboBox()
         for m in WHISPER_MODELS:
-            hint = " (recomandat)" if m == "small" else ""
-            self.whisper_model_combo.addItem(f"{m}{hint}", m)
-        self.whisper_model_combo.setCurrentIndex(2)  # small
-
-        self.device_combo = QComboBox()
-        self.device_combo.addItem("Auto (GPU CUDA daca exista)", "auto")
-        self.device_combo.addItem("GPU NVIDIA (CUDA)", "cuda")
-        self.device_combo.addItem("Procesor (CPU)", "cpu")
+            self.whisper_model_combo.addItem(m, m)
+        self.whisper_model_combo.setCurrentIndex(0)
+        # Un singur model (medium): il afisam, dar nu se poate schimba
+        self.whisper_model_combo.setEnabled(len(WHISPER_MODELS) > 1)
 
         audio_form.addRow("Model Whisper:", self.whisper_model_combo)
-        audio_form.addRow("Dispozitiv:", self.device_combo)
         left_layout.addWidget(self.audio_group)
 
-        # Grup OCR
-        self.ocr_group = QGroupBox("Optiuni Text Vizual (OCR Local)")
-        ocr_form = QFormLayout(self.ocr_group)
-
-        self.ocr_engine_combo = QComboBox()
-        self.ocr_engine_combo.addItem("EasyOCR (diacritice & multilingv)", "easyocr")
-        self.ocr_engine_combo.addItem("RapidOCR (foarte rapid, ONNX)", "rapidocr")
-
-        self.ocr_interval_spin = QDoubleSpinBox()
-        self.ocr_interval_spin.setRange(0.2, 10.0)
-        self.ocr_interval_spin.setSingleStep(0.5)
-        self.ocr_interval_spin.setValue(1.0)
-        self.ocr_interval_spin.setSuffix(" s")
-
-        self.ocr_region_combo = QComboBox()
-        self.ocr_region_combo.addItem("Tot ecranul", "full")
-        self.ocr_region_combo.addItem("Zona subtitrari (jos 35%)", "bottom_third")
-        self.ocr_region_combo.addItem("Partea de sus (35%)", "top_third")
-
-        ocr_form.addRow("Motor OCR:", self.ocr_engine_combo)
-        ocr_form.addRow("Interval scanare:", self.ocr_interval_spin)
-        ocr_form.addRow("Zona imagine:", self.ocr_region_combo)
-        left_layout.addWidget(self.ocr_group)
-
         # Grup Traducere
-        trans_group = QGroupBox("Optiuni Traducere Locala")
+        trans_group = QGroupBox("Optiuni Traducere Locala (offline)")
         trans_form = QFormLayout(trans_group)
 
         self.translate_checkbox = QCheckBox("Tradu automat imediat dupa extragere")
@@ -341,29 +298,8 @@ class MainWindow(QMainWindow):
         if ro_idx >= 0:
             self.target_lang_combo.setCurrentIndex(ro_idx)
 
-        self.translator_backend_combo = QComboBox()
-        self.translator_backend_combo.addItem("Offline (Argos Translate)", "argos")
-        self.translator_backend_combo.addItem("LLM Local (Ollama)", "ollama")
-        self.translator_backend_combo.currentIndexChanged.connect(
-            self._sync_option_visibility
-        )
-
-        self.ollama_row_widget = QWidget()
-        ollama_row = QHBoxLayout(self.ollama_row_widget)
-        ollama_row.setContentsMargins(0, 0, 0, 0)
-        self.ollama_model_combo = QComboBox()
-        self.ollama_model_combo.setEditable(True)
-        self.ollama_refresh_btn = QPushButton("↻")
-        self.ollama_refresh_btn.setFixedWidth(32)
-        self.ollama_refresh_btn.setToolTip("Reincarca modelele Ollama locale")
-        self.ollama_refresh_btn.clicked.connect(self._refresh_ollama_models)
-        ollama_row.addWidget(self.ollama_model_combo, stretch=1)
-        ollama_row.addWidget(self.ollama_refresh_btn)
-
         trans_form.addRow(self.translate_checkbox)
         trans_form.addRow("Limba tinta:", self.target_lang_combo)
-        trans_form.addRow("Motor traducere:", self.translator_backend_combo)
-        trans_form.addRow("Model Ollama:", self.ollama_row_widget)
         left_layout.addWidget(trans_group)
 
         # Butoane Pornire / Oprire + Progres
@@ -417,17 +353,14 @@ class MainWindow(QMainWindow):
         # Tab-uri rezultate
         self.tabs = QTabWidget()
 
-        self.table = QTableWidget(0, 5)
+        self.table = QTableWidget(0, 4)
         self.table.setWordWrap(True)
-        self.table.setHorizontalHeaderLabels(
-            ["Start", "End", "Sursa", "Text Original", "Traducere"]
-        )
+        self.table.setHorizontalHeaderLabels(["Start", "End", "Text Original", "Traducere"])
         header = self.table.horizontalHeader()
         header.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
         header.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
-        header.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
+        header.setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
         header.setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
-        header.setSectionResizeMode(4, QHeaderView.ResizeMode.Stretch)
         self.table.itemChanged.connect(self._on_table_item_changed)
 
         self.orig_text_edit = QPlainTextEdit()
@@ -526,36 +459,14 @@ class MainWindow(QMainWindow):
             QMessageBox.critical(self, "Eroare video", str(exc))
 
     def _sync_option_visibility(self) -> None:
-        mode = self.mode_combo.currentData()
-        self.audio_group.setEnabled(mode in ("audio", "both"))
-        self.ocr_group.setEnabled(mode in ("ocr", "both"))
-
-        backend = self.translator_backend_combo.currentData()
-        is_ollama = backend == "ollama"
-        self.ollama_row_widget.setVisible(is_ollama)
-
-    def _refresh_ollama_models(self) -> None:
-        self.ollama_model_combo.clear()
-        models = list_ollama_models()
-        if models:
-            for m in models:
-                self.ollama_model_combo.addItem(m)
-        else:
-            self.ollama_model_combo.addItem("qwen2.5:7b")
+        self.target_lang_combo.setEnabled(self.translate_checkbox.isChecked())
 
     def _build_config(self) -> ExtractionConfig:
         return ExtractionConfig(
-            mode=self.mode_combo.currentData(),
             source_lang=self.source_lang_combo.currentData(),
             whisper_model=self.whisper_model_combo.currentData(),
-            device=self.device_combo.currentData(),
-            ocr_engine=self.ocr_engine_combo.currentData(),
-            ocr_interval_sec=float(self.ocr_interval_spin.value()),
-            ocr_region=self.ocr_region_combo.currentData(),
             translate_enabled=self.translate_checkbox.isChecked(),
             target_lang=self.target_lang_combo.currentData(),
-            translator_backend=self.translator_backend_combo.currentData(),
-            ollama_model=self.ollama_model_combo.currentText().strip() or "qwen2.5:7b",
         )
 
     def _set_running(self, running: bool) -> None:
@@ -668,18 +579,16 @@ class MainWindow(QMainWindow):
         for row, seg in enumerate(segs):
             start_item = QTableWidgetItem(format_srt_timestamp(seg.start))
             end_item = QTableWidgetItem(format_srt_timestamp(seg.end))
-            src_item = QTableWidgetItem(seg.source.upper())
             orig_item = QTableWidgetItem(seg.text)
             trans_item = QTableWidgetItem(seg.translated_text)
 
-            for ro_item in (start_item, end_item, src_item):
+            for ro_item in (start_item, end_item):
                 ro_item.setFlags(ro_item.flags() & ~Qt.ItemFlag.ItemIsEditable)
 
             self.table.setItem(row, 0, start_item)
             self.table.setItem(row, 1, end_item)
-            self.table.setItem(row, 2, src_item)
-            self.table.setItem(row, 3, orig_item)
-            self.table.setItem(row, 4, trans_item)
+            self.table.setItem(row, 2, orig_item)
+            self.table.setItem(row, 3, trans_item)
 
         self._updating_table = False
         self.table.resizeRowsToContents()
@@ -691,9 +600,9 @@ class MainWindow(QMainWindow):
         row = item.row()
         col = item.column()
         if 0 <= row < len(self._result.segments):
-            if col == 3:
+            if col == 2:
                 self._result.segments[row].text = item.text()
-            elif col == 4:
+            elif col == 3:
                 self._result.segments[row].translated_text = item.text()
             self._refresh_plain_text_views()
 
