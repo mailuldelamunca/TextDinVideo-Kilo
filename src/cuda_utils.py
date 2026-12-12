@@ -23,9 +23,18 @@ def configure_cuda_dll_paths() -> bool:
         _CONFIGURED = True
         return False
 
-    candidate_roots = [
-        Path(sys.prefix) / "Lib" / "site-packages" / "nvidia",
-    ]
+    candidate_roots: list[Path] = []
+
+    if getattr(sys, "frozen", False):
+        # PyInstaller one-file: DLL-urile colectate sunt extrase pe langa executabil / _MEIPASS
+        meipass = getattr(sys, "_MEIPASS", None)
+        if meipass:
+            candidate_roots.append(Path(meipass))
+        candidate_roots.append(Path(sys.executable).parent)
+    else:
+        candidate_roots = [
+            Path(sys.prefix) / "Lib" / "site-packages" / "nvidia",
+        ]
 
     dll_dirs: list[Path] = []
     for root in candidate_roots:
@@ -33,6 +42,9 @@ def configure_cuda_dll_paths() -> bool:
             for bin_dir in root.glob("*/bin"):
                 if bin_dir.is_dir():
                     dll_dirs.append(bin_dir)
+            # PyInstaller extrage DLL-urile plan in radacina _MEIPASS / folderul exe
+            if any(root.glob("*.dll")):
+                dll_dirs.append(root)
 
     if dll_dirs:
         current_path = os.environ.get("PATH", "")

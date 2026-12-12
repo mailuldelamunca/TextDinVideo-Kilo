@@ -39,7 +39,6 @@ hiddenimports += collect_submodules("thinc")
 hiddenimports += collect_submodules("stanza")
 
 excludes = [
-    "nvidia",
     "triton",
     "tkinter",
     "matplotlib",
@@ -72,9 +71,7 @@ a = Analysis(
     optimize=0,
 )
 
-# Eliminare defensiva a oricaror DLL-uri/fisiere din pachetele nvidia CUDA
-a.binaries = [x for x in a.binaries if "\\nvidia\\" not in x[1].lower() and "/nvidia/" not in x[1].lower()]
-a.datas = [x for x in a.datas if "\\nvidia\\" not in x[1].lower() and "/nvidia/" not in x[1].lower()]
+# DLL-urile NVIDIA (cublas, cudnn, nvrtc) sunt necesare la runtime de ctranslate2/torch/onnxruntime si nu se elimina
 
 pyz = PYZ(a.pure)
 
